@@ -1,11 +1,8 @@
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Leaf, Cloud, Calendar, BookOpen, HelpCircle, Wrench, Recycle, ArrowLeft, Send, X } from "lucide-react";
+import { Leaf, Cloud, Calendar, BookOpen, HelpCircle, Wrench, Recycle, ArrowLeft, LogOut } from "lucide-react";
 import { PlantSuggestions } from "@/components/PlantSuggestions";
 import { Weather } from "@/components/Weather";
 import { CropSchedule } from "@/components/CropSchedule";
@@ -13,32 +10,72 @@ import { Articles } from "@/components/Articles";
 import { FAQ } from "@/components/FAQ";
 import { Equipment } from "@/components/Equipment";
 import { Composting } from "@/components/Composting";
-import { Registration } from "@/components/Registration";
+import { Auth } from "@/components/Auth";
 import { Chatbot } from "@/components/Chatbot";
 import { PopupTips } from "@/components/PopupTips";
+import { authAPI } from "@/lib/api";
 
 type Section = "dashboard" | "plants" | "weather" | "schedule" | "articles" | "faq" | "equipment" | "compost";
 
 const Index = () => {
-  const [user, setUser] = useState<{ name: string; email: string } | null>(null);
+  const [user, setUser] = useState<{ id: string; name: string; email: string } | null>(null);
   const [currentSection, setCurrentSection] = useState<Section>("dashboard");
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const stored = localStorage.getItem("hg_user");
-    if (stored) {
-      setUser(JSON.parse(stored));
-    }
+    // Check if user is already authenticated
+    const checkAuth = async () => {
+      const token = localStorage.getItem("auth_token");
+      const storedUser = localStorage.getItem("hg_user");
+
+      if (token && storedUser) {
+        try {
+          // Verify token is still valid
+          await authAPI.verifyToken();
+          setUser(JSON.parse(storedUser));
+        } catch (error) {
+          // Token invalid, clear storage
+          localStorage.removeItem("auth_token");
+          localStorage.removeItem("hg_user");
+          setUser(null);
+        }
+      }
+      setIsLoading(false);
+    };
+
+    checkAuth();
   }, []);
 
-  const handleRegister = (name: string, email: string) => {
-    const userData = { name, email };
+  const handleAuthSuccess = (userData: { id: string; name: string; email: string }, token: string) => {
+    localStorage.setItem("auth_token", token);
     localStorage.setItem("hg_user", JSON.stringify(userData));
     setUser(userData);
-    toast.success("Profile created successfully!");
   };
 
+  const handleLogout = async () => {
+    try {
+      await authAPI.logout();
+      setUser(null);
+      setCurrentSection("dashboard");
+      toast.success("Logged out successfully");
+    } catch (error) {
+      toast.error("Logout failed. Please try again.");
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="text-center">
+          <Leaf className="h-12 w-12 text-primary mx-auto mb-4 animate-pulse" />
+          <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
   if (!user) {
-    return <Registration onRegister={handleRegister} />;
+    return <Auth onAuthSuccess={handleAuthSuccess} />;
   }
 
   const modules = [
@@ -62,7 +99,13 @@ const Index = () => {
             <Leaf className="h-6 w-6 text-primary" />
             <span className="text-xl font-bold text-foreground">HOME GROW</span>
           </div>
-          <div className="text-sm text-muted-foreground">Welcome, {user.name}</div>
+          <div className="flex items-center gap-4">
+            <span className="text-sm text-muted-foreground">Welcome, {user.name}</span>
+            <Button variant="ghost" size="sm" onClick={handleLogout}>
+              <LogOut className="h-4 w-4 mr-2" />
+              Logout
+            </Button>
+          </div>
         </div>
       </header>
 
